@@ -26,13 +26,23 @@ Run `hushhush doctor` while you work. If it finds no windows, you do not need th
 
 ## Install
 
-The winget package and the release downloads are not published yet. Until they are, build with [Zig](https://ziglang.org/) 0.17 on Windows, Linux or macOS.
+The quickest way is [winget](https://learn.microsoft.com/windows/package-manager/winget/).
+
+```
+winget install hushhush
+```
+
+The winget package is waiting for review. Until it is accepted, download `hushhush-0.1.0-windows-x64.zip` from the [releases page](https://github.com/MCbrallo/hushhush/releases), extract it and keep `hush.exe` and `hushhush.exe` in the same folder. Then run `hushhush install`.
+
+The files are not signed, so Windows SmartScreen may show a warning the first time they run.
+
+To build from source, use [Zig](https://ziglang.org/) 0.17 on Windows, Linux or macOS.
 
 ```
 zig build
 ```
 
-This produces `zig-out\bin\hush.exe` and `zig-out\bin\hushhush.exe`. Keep them in the same folder.
+This produces `zig-out\bin\hush.exe` and `zig-out\bin\hushhush.exe`.
 
 ## Use
 
