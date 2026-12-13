@@ -15,7 +15,8 @@
  * probe.exe at this executable. Exit code 0 means every check passed.
  */
 
-#include <windows.h>
+#include "support.h"
+
 #include <fcntl.h>
 #include <io.h>
 #include <stdio.h>
@@ -77,22 +78,6 @@ typedef struct {
     wchar_t count_file[MAX_PATH];
 } Sandbox;
 
-typedef struct {
-    DWORD exit_code;
-    char out[8192];
-    char err[1024];
-} Result;
-
-static int failures;
-
-static void check(int ok, const char *name)
-{
-    printf("%s  %s\n", ok ? "pass" : "FAIL", name);
-    fflush(stdout);
-    if (!ok)
-        failures++;
-}
-
 static void sandbox_paths(Sandbox *s, const wchar_t *dir)
 {
     SYSTEMTIME now;
@@ -115,82 +100,6 @@ static void write_targets(const Sandbox *s, const wchar_t *probe_target)
     WideCharToMultiByte(CP_UTF8, 0, probe_target, -1, utf8, sizeof utf8, NULL, NULL);
     fprintf(f, "other.exe=C:\\nowhere\\other.exe\r\nprobe.exe=%s\r\n", utf8);
     fclose(f);
-}
-
-static void read_all(HANDLE pipe, char *buffer, DWORD cap)
-{
-    DWORD total = 0, got;
-    while (total + 1 < cap && ReadFile(pipe, buffer + total, cap - 1 - total, &got, NULL) && got > 0)
-        total += got;
-    buffer[total] = 0;
-}
-
-/* Starts a command with pipes for all three standard handles and waits for
- * it, unless keep is given: then only the first output is read and the
- * process is handed back running. */
-static int launch(const wchar_t *command, DWORD flags, const char *input, Result *result, PROCESS_INFORMATION *keep)
-{
-    SECURITY_ATTRIBUTES inherit = {.nLength = sizeof inherit, .bInheritHandle = TRUE};
-    HANDLE in_read, in_write, out_read, out_write, err_read, err_write;
-    CreatePipe(&in_read, &in_write, &inherit, 0);
-    CreatePipe(&out_read, &out_write, &inherit, 0);
-    CreatePipe(&err_read, &err_write, &inherit, 0);
-    SetHandleInformation(in_write, HANDLE_FLAG_INHERIT, 0);
-    SetHandleInformation(out_read, HANDLE_FLAG_INHERIT, 0);
-    SetHandleInformation(err_read, HANDLE_FLAG_INHERIT, 0);
-
-    STARTUPINFOW startup = {0};
-    startup.cb = sizeof startup;
-    startup.dwFlags = STARTF_USESTDHANDLES;
-    startup.hStdInput = in_read;
-    startup.hStdOutput = out_write;
-    startup.hStdError = err_write;
-
-    wchar_t mutable_command[2048];
-    wcsncpy(mutable_command, command, 2047);
-    mutable_command[2047] = 0;
-    PROCESS_INFORMATION child;
-    BOOL started = CreateProcessW(NULL, mutable_command, NULL, NULL, TRUE, flags, NULL, NULL, &startup, &child);
-    CloseHandle(in_read);
-    CloseHandle(out_write);
-    CloseHandle(err_write);
-    memset(result, 0, sizeof *result);
-    if (!started) {
-        CloseHandle(in_write);
-        CloseHandle(out_read);
-        CloseHandle(err_read);
-        return 0;
-    }
-
-    DWORD written;
-    if (input)
-        WriteFile(in_write, input, (DWORD)strlen(input), &written, NULL);
-    CloseHandle(in_write);
-
-    if (keep) {
-        DWORD got = 0;
-        ReadFile(out_read, result->out, sizeof result->out - 1, &got, NULL);
-        result->out[got] = 0;
-        *keep = child;
-    } else {
-        read_all(out_read, result->out, sizeof result->out);
-        read_all(err_read, result->err, sizeof result->err);
-        WaitForSingleObject(child.hProcess, INFINITE);
-        GetExitCodeProcess(child.hProcess, &result->exit_code);
-        CloseHandle(child.hProcess);
-        CloseHandle(child.hThread);
-    }
-    CloseHandle(out_read);
-    CloseHandle(err_read);
-    return 1;
-}
-
-static long file_size(const wchar_t *path)
-{
-    WIN32_FILE_ATTRIBUTE_DATA data;
-    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &data))
-        return -1;
-    return (long)data.nFileSizeLow;
 }
 
 /* " <pid> ", as the probe lists the processes that share its console. */
@@ -265,7 +174,7 @@ static int detached_checks(const wchar_t *dir)
     check(r.exit_code == 9009 && strstr(r.err, "points back") != NULL, "a target that leads back to the envelope is refused");
     write_targets(&s, self);
 
-    return failures;
+    return failure_count();
 }
 
 /* ----------------------------------------------------------- runner role */
@@ -274,14 +183,12 @@ static int run(const wchar_t *hush)
 {
     Sandbox s;
     Result r;
-    wchar_t temp[MAX_PATH], dir[MAX_PATH], self[MAX_PATH], command[2048], path[MAX_PATH];
+    wchar_t dir[MAX_PATH], self[MAX_PATH], command[2048], path[MAX_PATH];
     char own[32];
     const wchar_t *links[] = {L"probe.exe", L"unknown.exe", L"other.exe"};
 
     GetModuleFileNameW(NULL, self, MAX_PATH);
-    GetTempPathW(MAX_PATH, temp);
-    swprintf(dir, MAX_PATH, L"%lshushhush-test-%lu", temp, GetCurrentProcessId());
-    CreateDirectoryW(dir, NULL);
+    make_sandbox(dir, L"hushhush-envelope-test");
     sandbox_paths(&s, dir);
     swprintf(path, MAX_PATH, L"%ls\\hushhush", dir);
     CreateDirectoryW(path, NULL);
@@ -304,9 +211,10 @@ static int run(const wchar_t *hush)
 
     /* Hidden mode, checked by a copy of this program that has no console. */
     swprintf(command, 2048, L"\"%ls\" detached \"%ls\"", self, dir);
+    int detached_failures = 0;
     if (launch(command, DETACHED_PROCESS, NULL, &r, NULL)) {
         fputs(r.out, stdout);
-        failures += (int)r.exit_code;
+        detached_failures = (int)r.exit_code;
     } else {
         check(0, "start the detached checks");
     }
@@ -322,6 +230,7 @@ static int run(const wchar_t *hush)
     RemoveDirectoryW(path);
     RemoveDirectoryW(dir);
 
+    int failures = failure_count() + detached_failures;
     printf("\n%d failure%s\n", failures, failures == 1 ? "" : "s");
     return failures == 0 ? 0 : 1;
 }

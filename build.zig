@@ -29,12 +29,19 @@ pub fn build(b: *std.Build) void {
     hushhush.mingw_unicode_entry_point = true;
     b.installArtifact(hushhush);
 
-    // `zig build tests` builds the test program; run it on Windows as
-    // `envelope_test.exe zig-out\bin\hush.exe`.
+    // `zig build tests` builds the test programs. Run them on Windows:
+    //   envelope_test.exe zig-out\bin\hush.exe
+    //   cli_test.exe zig-out\bin [--console-host]
     const tests = b.createModule(.{ .target = target, .optimize = .ReleaseSafe, .link_libc = true });
-    tests.addCSourceFiles(.{ .files = &.{"tests/envelope_test.c"}, .flags = c_flags });
+    tests.addCSourceFiles(.{ .files = &.{ "tests/envelope_test.c", "tests/support.c" }, .flags = c_flags });
     const envelope_test = b.addExecutable(.{ .name = "envelope_test", .root_module = tests });
     envelope_test.mingw_unicode_entry_point = true;
+    const cli_tests = b.createModule(.{ .target = target, .optimize = .ReleaseSafe, .link_libc = true });
+    cli_tests.addCSourceFiles(.{ .files = &.{ "tests/cli_test.c", "tests/support.c", "src/cli/files.c", "src/cli/json.c" }, .flags = c_flags });
+    const cli_test = b.addExecutable(.{ .name = "cli_test", .root_module = cli_tests });
+    cli_test.mingw_unicode_entry_point = true;
+
     const tests_step = b.step("tests", "Build the test programs");
     tests_step.dependOn(&b.addInstallArtifact(envelope_test, .{}).step);
+    tests_step.dependOn(&b.addInstallArtifact(cli_test, .{}).step);
 }
