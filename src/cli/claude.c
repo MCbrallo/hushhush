@@ -7,15 +7,18 @@
 
 #define STATE_KEY "claude-code"
 
+/* settings.json, or the file it links to when it is a symbolic link, as
+ * with dotfile managers. Writing through the link keeps the link. */
 static void settings_path(wchar_t *out)
 {
-    wchar_t dir[PATH_CAP];
+    wchar_t dir[PATH_CAP], path[PATH_CAP];
     DWORD n = GetEnvironmentVariableW(L"CLAUDE_CONFIG_DIR", dir, PATH_CAP);
     if (n == 0 || n >= PATH_CAP) {
         GetEnvironmentVariableW(L"USERPROFILE", dir, PATH_CAP);
         wcscat(dir, L"\\.claude");
     }
-    swprintf(out, PATH_CAP, L"%ls\\settings.json", dir);
+    swprintf(path, PATH_CAP, L"%ls\\settings.json", dir);
+    final_path(path, out);
 }
 
 static void backup_path(wchar_t *out, const wchar_t *which)
@@ -174,6 +177,20 @@ int claude_install(Json *state, int shells, const Tool tools[TOOL_COUNT])
     return ok;
 }
 
+/* state.json is written by Hush Hush, but it is a plain file that can be
+ * edited or damaged, so a record is checked before it is used. */
+static int is_boolean(const Json *value)
+{
+    return value && (value->type == JSON_TRUE || value->type == JSON_FALSE);
+}
+
+static int valid_record(const Json *entry)
+{
+    const Json *previous = json_get(entry, "previous");
+    return json_get_string(entry, "settings") && is_boolean(json_get(entry, "existed")) &&
+           is_boolean(json_get(entry, "env_existed")) && previous && previous->type == JSON_OBJECT;
+}
+
 /* Puts back the values recorded at install time, keeping every other change
  * the user made since then. */
 static int revert_keys(const wchar_t *path, const Json *entry)
@@ -225,6 +242,10 @@ int claude_uninstall(Json *state)
     wchar_t original[PATH_CAP], installed[PATH_CAP];
     if (entry == NULL)
         return 1;
+    if (!valid_record(entry)) {
+        fwprintf(stderr, L"the Claude Code record in state.json is damaged; nothing was changed\n");
+        return 0;
+    }
 
     wchar_t *path = to_wide(json_get_string(entry, "settings"));
     int existed = json_get(entry, "existed")->type == JSON_TRUE;
@@ -257,6 +278,10 @@ void claude_status(const Json *state)
     const Json *entry = json_get(state, STATE_KEY);
     if (entry == NULL) {
         wprintf(L"Claude Code        not configured\n");
+        return;
+    }
+    if (!valid_record(entry)) {
+        wprintf(L"Claude Code        record in state.json is damaged\n");
         return;
     }
     wchar_t *path = to_wide(json_get_string(entry, "settings"));

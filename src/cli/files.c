@@ -103,16 +103,17 @@ int make_dirs(const wchar_t *path)
     size_t n = wcslen(path);
     if (n >= PATH_CAP)
         return 0;
-    for (size_t i = 0; i <= n; i++) {
-        partial[i] = path[i];
-        if ((path[i] == L'\\' || path[i] == 0) && i > 2) {
+    /* Parents that cannot be created, such as a drive root or a network
+     * share, either exist already or make the check at the end fail. */
+    for (size_t i = 1; i <= n; i++) {
+        if (path[i] == L'\\' || path[i] == 0) {
+            wmemcpy(partial, path, i);
             partial[i] = 0;
-            if (!CreateDirectoryW(partial, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
-                return 0;
-            partial[i] = path[i];
+            CreateDirectoryW(partial, NULL);
         }
     }
-    return 1;
+    DWORD attributes = GetFileAttributesW(path);
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 
 int remove_tree(const wchar_t *path)
@@ -127,14 +128,36 @@ int remove_tree(const wchar_t *path)
             if (wcscmp(found.cFileName, L".") == 0 || wcscmp(found.cFileName, L"..") == 0)
                 continue;
             swprintf(child, PATH_CAP, L"%ls\\%ls", path, found.cFileName);
-            if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            DWORD attributes = found.dwFileAttributes;
+            if ((attributes & FILE_ATTRIBUTE_DIRECTORY) && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT))
                 remove_tree(child);
+            else if (attributes & FILE_ATTRIBUTE_DIRECTORY)
+                RemoveDirectoryW(child); /* a link to a folder: remove the link, not what it points to */
             else
                 DeleteFileW(child);
         } while (FindNextFileW(search, &found));
         FindClose(search);
     }
     return RemoveDirectoryW(path) || GetLastError() == ERROR_FILE_NOT_FOUND;
+}
+
+void final_path(const wchar_t *path, wchar_t *out)
+{
+    wchar_t resolved[PATH_CAP];
+
+    swprintf(out, PATH_CAP, L"%ls", path);
+    HANDLE file = CreateFileW(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                              FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return;
+    DWORD n = GetFinalPathNameByHandleW(file, resolved, PATH_CAP, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    CloseHandle(file);
+    if (n == 0 || n >= PATH_CAP)
+        return;
+    if (wcsncmp(resolved, L"\\\\?\\UNC\\", 8) == 0)
+        swprintf(out, PATH_CAP, L"\\\\%ls", resolved + 8);
+    else
+        swprintf(out, PATH_CAP, L"%ls", wcsncmp(resolved, L"\\\\?\\", 4) == 0 ? resolved + 4 : resolved);
 }
 
 void hushhush_dir(wchar_t *out, const wchar_t *sub)
@@ -150,7 +173,10 @@ void hushhush_dir(wchar_t *out, const wchar_t *sub)
 
 void program_dir(wchar_t *out)
 {
-    DWORD n = GetModuleFileNameW(NULL, out, PATH_CAP);
+    wchar_t self[PATH_CAP];
+    GetModuleFileNameW(NULL, self, PATH_CAP);
+    final_path(self, out);
+    size_t n = wcslen(out);
     while (n > 0 && out[n - 1] != L'\\')
         n--;
     out[n] = 0;

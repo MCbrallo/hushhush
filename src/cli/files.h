@@ -25,13 +25,20 @@ int same_contents(const wchar_t *a, const wchar_t *b);
 /* Creates a folder and any missing parents. Returns 1 on success. */
 int make_dirs(const wchar_t *path);
 
-/* Deletes a folder with everything in it. Returns 1 when nothing is left. */
+/* Deletes a folder with everything in it. Links to other folders are
+ * removed without following them. Returns 1 when nothing is left. */
 int remove_tree(const wchar_t *path);
+
+/* The file a path finally refers to, after symbolic links, or the path
+ * itself when it does not exist. */
+void final_path(const wchar_t *path, wchar_t *out);
 
 /* %LOCALAPPDATA%\hushhush, followed by an optional sub path. */
 void hushhush_dir(wchar_t *out, const wchar_t *sub);
 
-/* Folder of the running executable, with a trailing backslash. */
+/* Folder of the running executable, with a trailing backslash. When the
+ * executable was started through a symbolic link, as package managers do,
+ * this is the folder of the real file. */
 void program_dir(wchar_t *out);
 
 #endif

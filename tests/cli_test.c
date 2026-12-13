@@ -205,6 +205,51 @@ static void scenario_broken_settings(void)
     check(!hushhush_dir_exists(), "uninstall cleans up the partial install");
 }
 
+static void scenario_symbolic_link(void)
+{
+    Result r;
+    wchar_t dotfiles[MAX_PATH], target[MAX_PATH];
+    puts("\nsettings.json as a symbolic link to a dotfiles folder");
+    swprintf(dotfiles, MAX_PATH, L"%ls\\dotfiles", sandbox);
+    swprintf(target, MAX_PATH, L"%ls\\settings.json", dotfiles);
+    CreateDirectoryW(dotfiles, NULL);
+    write_text(target, original_settings);
+    DeleteFileW(settings);
+    if (!CreateSymbolicLinkW(settings, target, SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)) {
+        puts("skip  symbolic links need Developer Mode or administrator rights");
+        return;
+    }
+    check(run_cli(L"install --shells", &r), "install succeeds");
+    Json *root = load_json(target);
+    check(root && same(env_value(root, "HUSHHUSH_AGENT"), "claude-code"), "the linked file is changed");
+    json_free(root);
+    check(GetFileAttributesW(settings) & FILE_ATTRIBUTE_REPARSE_POINT, "settings.json is still a link");
+    check(run_cli(L"uninstall", &r), "uninstall succeeds");
+    check(file_equals(target, original_settings) && (GetFileAttributesW(settings) & FILE_ATTRIBUTE_REPARSE_POINT),
+          "the linked file is restored byte for byte and the link is kept");
+    DeleteFileW(settings);
+    DeleteFileW(target);
+    RemoveDirectoryW(dotfiles);
+}
+
+static void scenario_damaged_state(void)
+{
+    Result r;
+    wchar_t state[MAX_PATH], folder[MAX_PATH];
+    puts("\ndamaged state.json");
+    write_text(settings, original_settings);
+    run_cli(L"install", &r);
+    swprintf(state, MAX_PATH, L"%ls\\hushhush\\state.json", local);
+    write_text(state, "{ \"claude-code\": { \"settings\": 5 } }\n");
+    run_cli(L"status", &r);
+    check(strstr(r.out, "damaged") != NULL, "status reports the damaged record");
+    run_cli(L"uninstall", &r);
+    check(r.exit_code != 0 && strstr(r.err, "damaged") != NULL, "uninstall refuses with a clear message");
+    swprintf(folder, MAX_PATH, L"%ls\\hushhush", local);
+    remove_tree(folder);
+    write_text(settings, original_settings);
+}
+
 static void scenario_console_host(void)
 {
     Result r;
@@ -271,6 +316,8 @@ int wmain(int argc, wchar_t **argv)
     scenario_user_edits_after_install();
     scenario_install_twice();
     scenario_broken_settings();
+    scenario_symbolic_link();
+    scenario_damaged_state();
     if (argc == 3)
         scenario_console_host();
 
