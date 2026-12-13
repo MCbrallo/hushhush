@@ -70,8 +70,11 @@ Run on the same machine with the build from commit `ccf4f58`. The scripts that d
 | Scripted Claude Code session with 234 tool calls and hooks on every call, once without Hush Hush and once after `hushhush install --shells` | 0 console windows in both. 227 results identical, the other 7 differ only in agent and background task ids or in one step shifted by a background task notification. 336 s without, 353 s with |
 | Same session with the PowerShell tool enabled, 60 tool calls | 0 console windows in both. 57 results identical, the other 3 for the same reasons. 198 hidden launches counted, about 3 per tool call |
 | Claude Code 2.1.345, the version the Claude desktop app 19.9903 downloads, started the way the app starts it (from a process without a console, `windowsHide`, piped stdio), 79 tool calls with Bash, PowerShell, hooks, subagents and a background command | 0 console windows without Hush Hush and 0 with it. 77 results identical, the other 2 differ only in ids. With a console to share, every envelope ran in attached mode, so none was counted |
+| Antigravity 1.23.2 and Cursor 3.33.34 started on a private desktop with two MCP servers, one a program (`node`) and one a `.cmd` script, which is how `npx` servers run | both servers started in both editors, 0 console windows |
 | `hushhush uninstall` after each install | settings file back to its original state, `%LOCALAPPDATA%\hushhush` removed, default terminal unchanged |
 
 PowerShell 7 installed from the Microsoft Store does not follow the default terminal setting or the desktop it is started on. Started without flags from a process without a console, it opened a Windows Terminal window on the user's desktop every time, also with the classic console host selected and from a private desktop. Started through the envelope, it opened none.
+
+Cursor's agent starts its PowerShell with `windowsHide` set, according to its code, and finds `pwsh` or `powershell` through `PATH`. Its agent could not be run without signing in.
 
 One launch in an earlier run of the random command line test stayed blocked until it was stopped by hand. That run had no timeout, so the state of the processes was not recorded. It did not happen again in the 26,400 launches that followed, which record any launch that takes longer than 20 seconds.
