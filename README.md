@@ -4,6 +4,8 @@ While your agents are out partying, Hush Hush keeps the windows shut.
 
 `0x08000000` for every agent.
 
+https://github.com/user-attachments/assets/c2738ebe-0855-44a5-b087-2cd84b342056
+
 Hush Hush stops terminal pop-ups on Windows. These are the console windows that flash on screen and take the keyboard focus while you type, when AI agents and other background programs run commands. Nothing keeps running in the background. When a window still appears, Hush Hush tells you which program opened it.
 
 ## Why windows appear
