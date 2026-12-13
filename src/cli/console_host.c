@@ -27,42 +27,9 @@ static int write_value(HKEY key, const wchar_t *name, const wchar_t *value)
     return RegSetValueExW(key, name, 0, REG_SZ, (const BYTE *)value, size) == ERROR_SUCCESS;
 }
 
-int console_host_install(Json *state)
-{
-    HKEY key;
-    wchar_t current[64];
-
-    if (json_get(state, STATE_KEY) && !console_host_uninstall(state))
-        return 0;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, STARTUP_KEY, 0, NULL, 0, KEY_READ | KEY_WRITE, NULL, &key, NULL) != ERROR_SUCCESS) {
-        fwprintf(stderr, L"cannot open the default terminal setting\n");
-        return 0;
-    }
-    Json *record = json_get_or_add_object(state, STATE_KEY);
-    int ok = 1;
-    for (int i = 0; i < 2 && ok; i++) {
-        char *name = to_utf8(value_names[i]);
-        if (read_value(key, value_names[i], current, 64)) {
-            char *value = to_utf8(current);
-            json_set_string(record, name, value);
-            free(value);
-        } else {
-            json_set_literal(record, name, JSON_NULL);
-        }
-        free(name);
-        ok = write_value(key, value_names[i], CONHOST_ID);
-    }
-    RegCloseKey(key);
-    if (!ok) {
-        fwprintf(stderr, L"cannot change the default terminal setting\n");
-        console_host_uninstall(state);
-        return 0;
-    }
-    wprintf(L"Default terminal   Windows Console Host\n");
-    return 1;
-}
-
-int console_host_uninstall(Json *state)
+/* Puts back the recorded values and forgets the record. Reports failures;
+ * success is reported by the caller. */
+static int undo(Json *state)
 {
     Json *record = json_get(state, STATE_KEY);
     HKEY key;
@@ -92,7 +59,50 @@ int console_host_uninstall(Json *state)
         return 0;
     }
     json_remove(state, STATE_KEY);
-    wprintf(L"Default terminal   restored\n");
+    return 1;
+}
+
+int console_host_uninstall(Json *state)
+{
+    int recorded = json_get(state, STATE_KEY) != NULL;
+    int ok = undo(state);
+    if (ok && recorded)
+        wprintf(L"Default terminal   restored\n");
+    return ok;
+}
+
+int console_host_install(Json *state)
+{
+    HKEY key;
+    wchar_t current[64];
+
+    if (!undo(state))
+        return 0;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, STARTUP_KEY, 0, NULL, 0, KEY_READ | KEY_WRITE, NULL, &key, NULL) != ERROR_SUCCESS) {
+        fwprintf(stderr, L"cannot open the default terminal setting\n");
+        return 0;
+    }
+    Json *record = json_get_or_add_object(state, STATE_KEY);
+    int ok = 1;
+    for (int i = 0; i < 2 && ok; i++) {
+        char *name = to_utf8(value_names[i]);
+        if (read_value(key, value_names[i], current, 64)) {
+            char *value = to_utf8(current);
+            json_set_string(record, name, value);
+            free(value);
+        } else {
+            json_set_literal(record, name, JSON_NULL);
+        }
+        free(name);
+        ok = write_value(key, value_names[i], CONHOST_ID);
+    }
+    RegCloseKey(key);
+    if (!ok) {
+        fwprintf(stderr, L"cannot change the default terminal setting\n");
+        undo(state);
+        return 0;
+    }
+    wprintf(L"Default terminal   Windows Console Host\n");
     return 1;
 }
 

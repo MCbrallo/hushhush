@@ -60,7 +60,7 @@ Run on the same machine. The scripts that drove the stress, equivalence and wind
 | Test | Result |
 |---|---|
 | `envelope_test` | 15 of 15 checks pass, Ctrl+C included |
-| `cli_test --console-host` | 37 checks pass. The symbolic link scenario was skipped because this machine does not allow unprivileged symbolic links |
+| `cli_test --console-host` | 38 checks pass. The symbolic link scenario was skipped because this machine does not allow unprivileged symbolic links |
 | `doctor_test` | 5 of 5 checks pass |
 | 3,000 random command lines (quotes, backslashes, tabs, `^ & \| < > %`, accents, CJK, emoji, empty arguments) and 9 exit codes up to `0xFFFFFFFF`, through the envelope and directly | 0 differences in arguments or exit code |
 | 200 transfers of up to 4 MB of binary data through stdin and stdout | 0 differences |

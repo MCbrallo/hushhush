@@ -187,6 +187,7 @@ static void scenario_install_twice(void)
     Json *root = load_json(settings);
     check(root && env_value(root, "CLAUDE_CODE_GIT_BASH_PATH") == NULL && same(env_value(root, "COMSPEC"), "C:\\Tools\\mycmd.exe"),
           "the second install replaces the first one's choices");
+    check(strstr(r.out, "restored") == NULL, "the second install does not report a restore");
     json_free(root);
     check(run_cli(L"uninstall", &r), "uninstall succeeds");
     check(file_equals(settings, original_settings), "settings.json is restored byte for byte");
