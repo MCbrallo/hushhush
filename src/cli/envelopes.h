@@ -12,7 +12,10 @@
 
 typedef struct {
     const wchar_t *name;      /* link name, such as L"bash.exe" */
-    wchar_t target[PATH_CAP]; /* real program, empty when not found */
+    /* Real program, empty when not found. Neither executable declares long
+     * path support, so Windows finds no file at a path of MAX_PATH characters
+     * or more, and every target fits the MAX_PATH buffers of hush.exe. */
+    wchar_t target[PATH_CAP];
 } Tool;
 
 /* Fills tools with every program Hush Hush knows and where it lives on this
