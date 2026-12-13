@@ -27,6 +27,19 @@ static void read_all(HANDLE pipe, char *buffer, DWORD cap)
     buffer[total] = 0;
 }
 
+typedef struct {
+    HANDLE pipe;
+    char *buffer;
+    DWORD cap;
+} Reader;
+
+static DWORD WINAPI read_in_background(void *arg)
+{
+    Reader *reader = arg;
+    read_all(reader->pipe, reader->buffer, reader->cap);
+    return 0;
+}
+
 int launch(const wchar_t *command, DWORD flags, const char *input, Result *result, PROCESS_INFORMATION *keep)
 {
     SECURITY_ATTRIBUTES inherit = {.nLength = sizeof inherit, .bInheritHandle = TRUE};
@@ -72,8 +85,17 @@ int launch(const wchar_t *command, DWORD flags, const char *input, Result *resul
         result->out[got] = 0;
         *keep = child;
     } else {
+        /* Both pipes are drained at once, so a program that fills one of
+         * them while the other is being read does not block. */
+        Reader errors = {err_read, result->err, sizeof result->err};
+        HANDLE thread = CreateThread(NULL, 0, read_in_background, &errors, 0, NULL);
         read_all(out_read, result->out, sizeof result->out);
-        read_all(err_read, result->err, sizeof result->err);
+        if (thread) {
+            WaitForSingleObject(thread, INFINITE);
+            CloseHandle(thread);
+        } else {
+            read_all(err_read, result->err, sizeof result->err);
+        }
         WaitForSingleObject(child.hProcess, INFINITE);
         GetExitCodeProcess(child.hProcess, &result->exit_code);
         CloseHandle(child.hProcess);
