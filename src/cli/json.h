@@ -1,9 +1,9 @@
 /*
  * A small JSON reader and writer for agent settings files.
  *
- * Values keep their order and numbers keep their original text, so a file
- * that is read and written back changes only where it was edited. Output uses
- * two-space indentation, the format Claude Code itself writes.
+ * Members keep their order and numbers keep their original text. Whitespace
+ * and string escapes are rewritten. Output uses two-space indentation, the
+ * format Claude Code itself writes, and non-ASCII text as plain UTF-8.
  */
 #ifndef HUSHHUSH_JSON_H
 #define HUSHHUSH_JSON_H

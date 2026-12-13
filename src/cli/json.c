@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 
 /* ------------------------------------------------------------- reading */
 
@@ -86,11 +87,20 @@ static int read_hex4(Reader *r, unsigned *code)
     return 1;
 }
 
-/* Decoded strings are never longer than their escaped form. */
+/* Length of the string body that starts at `at`, up to the closing quote.
+ * Decoded text is never longer than its escaped form. */
+static size_t escaped_length(const char *at, const char *end)
+{
+    const char *p = at;
+    while (p < end && *p != '"')
+        p += (*p == '\\' && p + 1 < end) ? 2 : 1;
+    return (size_t)(p - at);
+}
+
 static char *read_string(Reader *r)
 {
     const char *start = ++r->at;
-    char *result = malloc((size_t)(r->end - start) + 1), *out = result;
+    char *result = malloc(escaped_length(start, r->end) + 1), *out = result;
     if (result == NULL) {
         fwprintf(stderr, L"out of memory\n");
         exit(1);
@@ -119,6 +129,15 @@ static char *read_string(Reader *r)
                 fail(r, "bad \\u escape");
                 break;
             }
+            if (code == 0) {
+                /* Strings are kept as C strings, so a zero would cut them short. */
+                fail(r, "\\u0000 inside a string is not supported");
+                break;
+            }
+            if (code >= 0xDC00 && code <= 0xDFFF) {
+                fail(r, "unpaired surrogate in \\u escape");
+                break;
+            }
             if (code >= 0xD800 && code < 0xDC00) {
                 unsigned low;
                 if (r->end - r->at < 6 || r->at[0] != '\\' || r->at[1] != 'u' || (r->at += 2, !read_hex4(r, &low)) ||
@@ -141,6 +160,55 @@ static char *read_string(Reader *r)
     r->at++;
     *out = 0;
     return result;
+}
+
+static int is_digit(char c)
+{
+    return c >= '0' && c <= '9';
+}
+
+static const char *skip_digits(const char *p, const char *end)
+{
+    while (p < end && is_digit(*p))
+        p++;
+    return p;
+}
+
+/* End of the number that starts at p, as JSON defines numbers, or NULL. */
+static const char *scan_number(const char *p, const char *end)
+{
+    if (p < end && *p == '-')
+        p++;
+    if (p >= end || !is_digit(*p))
+        return NULL;
+    p = *p == '0' ? p + 1 : skip_digits(p, end);
+    if (p < end && *p == '.') {
+        if (++p >= end || !is_digit(*p))
+            return NULL;
+        p = skip_digits(p, end);
+    }
+    if (p < end && (*p == 'e' || *p == 'E')) {
+        if (++p < end && (*p == '+' || *p == '-'))
+            p++;
+        if (p >= end || !is_digit(*p))
+            return NULL;
+        p = skip_digits(p, end);
+    }
+    return p;
+}
+
+/* Keeps the number's text as written, so it is written back unchanged. */
+static Json *read_number(Reader *r)
+{
+    const char *end = scan_number(r->at, r->end);
+    if (end == NULL) {
+        fail(r, "malformed number");
+        return NULL;
+    }
+    Json *v = new_value(JSON_NUMBER);
+    v->text = copy_range(r->at, (size_t)(end - r->at));
+    r->at = end;
+    return v;
 }
 
 static Json *read_value(Reader *r, int depth);
@@ -236,14 +304,8 @@ static Json *read_value(Reader *r, int depth)
         return new_value(JSON_TRUE);
     if (literal(r, "false"))
         return new_value(JSON_FALSE);
-    if (c == '-' || (c >= '0' && c <= '9')) {
-        const char *start = r->at;
-        while (r->at < r->end && strchr("+-0123456789.eE", *r->at))
-            r->at++;
-        Json *v = new_value(JSON_NUMBER);
-        v->text = copy_range(start, (size_t)(r->at - start));
-        return v;
-    }
+    if (c == '-' || is_digit(c))
+        return read_number(r);
     fail(r, "unexpected character");
     return NULL;
 }
