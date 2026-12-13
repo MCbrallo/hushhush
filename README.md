@@ -4,7 +4,7 @@ While your agents are out partying, Hush Hush keeps the windows shut.
 
 `0x08000000` for every agent.
 
-Hush Hush stops console windows from flashing on Windows when AI agents and other background programs run commands. It also tells you which program opened a window when one still appears.
+Hush Hush stops terminal pop-ups on Windows. These are the console windows that flash on screen and take the keyboard focus while you type, when AI agents and other background programs run commands. Nothing keeps running in the background. When a window still appears, Hush Hush tells you which program opened it.
 
 ## Why windows appear
 
@@ -14,7 +14,7 @@ A program without a console of its own, such as a desktop app or an editor exten
 
 `hush.exe` is a 52 KB program that Windows never gives a console. It is installed under the names of the console programs (`bash.exe`, `cmd.exe`, `powershell.exe`, `git.exe` and others) in `%LOCALAPPDATA%\hushhush\bin`. When an agent starts one of those names, the envelope starts the real program with `CREATE_NO_WINDOW` and passes its arguments, input, output and exit code through unchanged. When the caller already has a console, as in a terminal, the program shares it, so interactive use keeps working.
 
-Nothing keeps running in the background, nothing is injected into other processes, and no administrator rights are needed. Every change is recorded and undone exactly by `hushhush uninstall`.
+Nothing keeps running in the background, nothing is injected into other processes, and no administrator rights are needed. Ctrl+C still reaches the program. Every change is recorded and undone exactly by `hushhush uninstall`.
 
 ## Do you need it?
 
@@ -24,7 +24,7 @@ Run `hushhush doctor` while you work. If it finds no windows, you do not need th
 
 ## Install
 
-There are no releases yet. Build with [Zig](https://ziglang.org/) 0.17 on Windows, Linux or macOS.
+The winget package and the release downloads are not published yet. Until they are, build with [Zig](https://ziglang.org/) 0.17 on Windows, Linux or macOS.
 
 ```
 zig build
@@ -49,11 +49,11 @@ hushhush uninstall            undo every change and remove Hush Hush's files
 ```
 1 console window appeared in 60 s.
 
-  1 x powershell.exe < codex.exe < ChatGPT.exe
+  1 x cmd.exe < agent.exe < explorer.exe
       Windows Terminal, visible 352 ms on average, took the focus 1 time
 ```
 
-`install` adds environment variables to the `env` block of Claude Code's `settings.json`, which the terminal, VS Code and the desktop app all read. Restart running agents afterwards. If you edit `settings.json` after installing, `uninstall` keeps your edits and puts back only the values Hush Hush replaced.
+`install` adds environment variables to the `env` block of Claude Code's `settings.json`, which the terminal, VS Code and the desktop app all read. Restart running agents afterwards. If you edit `settings.json` after installing, `uninstall` keeps your edits and puts back only the values Hush Hush replaced. A `settings.json` that is a symbolic link stays a link.
 
 ## Measurements
 

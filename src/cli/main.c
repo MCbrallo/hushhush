@@ -21,11 +21,11 @@
 #define VERSION "0.1.0"
 
 static const char usage[] =
-    "Hush Hush " VERSION ". Stops AI agents from opening console windows on Windows.\n"
+    "Hush Hush " VERSION ". Stops terminal pop-ups when agents and background programs run commands.\n"
     "\n"
     "usage: hushhush <command> [options]\n"
     "\n"
-    "  install          set up the envelopes and configure installed agents\n"
+    "  install          set up the envelopes and configure Claude Code\n"
     "    --shells       also route Claude Code's bash and cmd through the envelope\n"
     "    --console-host make the classic console host the default terminal\n"
     "  uninstall        undo every change and remove Hush Hush's files\n"

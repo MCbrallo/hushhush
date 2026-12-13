@@ -9,12 +9,11 @@ A process that has no console, such as a desktop app or an editor extension, get
 ## Principles
 
 1. Nothing stays running. No service, no watcher, no tray icon.
-2. Nothing is injected into other processes and no agent file is modified.
+2. Nothing is injected into other processes and no program is modified. The only changes are documented settings, such as the `env` block of Claude Code's `settings.json`.
 3. The window is never created. Hiding it after it appears is not an option.
 4. Every change is backed up and can be undone.
 5. No administrator rights.
-6. Interactive programs keep working.
-7. Usable by people who never open a terminal.
+6. Interactive programs keep working, Ctrl+C included.
 
 ## The envelope
 
@@ -29,7 +28,7 @@ When started, the envelope does one of two things.
 
 The decision uses `AttachConsole(ATTACH_PARENT_PROCESS)`. This keeps interactive programs working (principle 6) and costs nothing when the caller already hides its console.
 
-In both modes the envelope passes the standard handles through unchanged, passes the command line byte for byte, puts the program in a job that is closed if the envelope is terminated, ignores Ctrl+C itself so the program can handle it, and exits with the program's exit code. A name with no target, a missing target or a target that points back into the envelope folder fails with exit code 9009 and a message on stderr.
+In both modes the envelope passes the standard handles through unchanged, passes the command line byte for byte, puts the program in a job that is closed if the envelope is terminated, leaves Ctrl+C to the program, and exits with the program's exit code. The envelope handles Ctrl+C with a handler that does nothing instead of the usual `SetConsoleCtrlHandler(NULL, TRUE)`, because that flag is inherited and the program would ignore Ctrl+C too. A name with no target, a missing target or a target that points back into the envelope folder fails with exit code 9009 and a message on stderr.
 
 ### Why there is always an extra process
 
@@ -46,7 +45,7 @@ Loading the C runtime triples start-up time, so the envelope is written against 
 
 ### Counting
 
-Each hidden launch appends one byte to `%LOCALAPPDATA%\hushhush\counts\YYYY-MM-DD.<agent>`. The file size is the count. Appending is atomic, so there is no lock and no read, and the cost is below measurement noise. The agent name comes from the `HUSHHUSH_AGENT` variable that `hushhush install` sets in each agent's configuration. Only dates and agent names are stored, never commands, arguments or paths. Attached launches are not counted because no window would have appeared. A hidden launch is counted even when the caller would have hidden it anyway, because the envelope cannot see the flags its caller passed, so `hushhush status` reports hidden launches rather than prevented windows.
+Each hidden launch appends one byte to `%LOCALAPPDATA%\hushhush\counts\YYYY-MM-DD.<agent>`. The file size is the count. Appending is atomic, so there is no lock and no read, and the cost is below measurement noise. The agent name comes from the `HUSHHUSH_AGENT` variable that `hushhush install` sets in Claude Code's configuration. Launches without it are counted as `other`. Only dates and agent names are stored, never commands, arguments or paths. Attached launches are not counted because no window would have appeared. A hidden launch is counted even when the caller would have hidden it anyway, because the envelope cannot see the flags its caller passed, so `hushhush status` reports hidden launches rather than prevented windows.
 
 ## The command line tool
 
@@ -56,7 +55,7 @@ Claude Code reads one `settings.json` in the terminal, in VS Code and in the Cla
 
 `--console-host` switches the default terminal to the classic console host, for windows that still appear from sources Hush Hush cannot reach. Programs installed from the Microsoft Store, such as PowerShell 7, ignore that setting and still open Windows Terminal. Only the envelope keeps their window from appearing.
 
-Every change is recorded in `%LOCALAPPDATA%\hushhush\state.json`: the settings file, whether it existed, and the previous value of each variable. A copy of the original file and of the file as installed is kept in `backup`. `hushhush uninstall` compares the current file with the installed copy. If nothing changed, it restores the original bytes, or deletes the file if Hush Hush created it. If the user edited the file since, it puts back only the recorded variables and keeps every other change. Installing again first undoes the previous install, so there is only ever one backup.
+Every change is recorded in `%LOCALAPPDATA%\hushhush\state.json`, with the settings file, whether it existed, and the previous value of each variable. When `settings.json` is a symbolic link, the file it points to is changed and the link is kept. A copy of the original file and of the file as installed is kept in `backup`. `hushhush uninstall` compares the current file with the installed copy. If nothing changed, it restores the original bytes, or deletes the file if Hush Hush created it. If the user edited the file since, it puts back only the recorded variables and keeps every other change. Installing again first undoes the previous install, so there is only ever one backup.
 
 ## Finding where windows come from
 
@@ -65,7 +64,7 @@ Every change is recorded in `%LOCALAPPDATA%\hushhush\state.json`: the settings f
 ```
 1 console window appeared in 60 s.
 
-  1 x powershell.exe < codex.exe < ChatGPT.exe
+  1 x cmd.exe < agent.exe < explorer.exe
       Windows Terminal, visible 352 ms on average, took the focus 1 time
 ```
 
@@ -79,7 +78,7 @@ Some windows come from processes that do not inherit an agent's environment, so 
 |---|---|
 | WMI process creation | `Invoke-CimMethod Win32_Process Create`, the new process is a child of `WmiPrvSE.exe` |
 | File associations | `start file.sh` resolves through the registry, not through `PATH` |
-| Background work inside desktop apps | git polling in Claude Desktop, PowerShell probes in Codex Desktop |
+| Background work inside desktop apps | git polling or PowerShell probes that the app runs itself |
 
 A global `PATH` change could reach some of these, but it would put a GUI program in front of every interactive terminal, and shells do not wait for GUI programs. `hushhush doctor` attributes these windows to their source so they can be reported upstream.
 

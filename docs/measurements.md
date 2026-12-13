@@ -55,12 +55,13 @@ A scripted Claude Code 2.1.318 session, started without a console, ran Bash, Pow
 
 ## Tests of version 0.1.0
 
-Run on the same machine with the build from commit `ccf4f58`. The scripts that drove them live outside the repository.
+Run on the same machine. The scripts that drove the stress, equivalence and window tests live outside the repository. The test programs in `tests` were run again after the last change to the code.
 
 | Test | Result |
 |---|---|
-| `envelope_test` | 14 of 14 checks pass |
-| `cli_test --console-host` | every scenario passes |
+| `envelope_test` | 15 of 15 checks pass, Ctrl+C included |
+| `cli_test --console-host` | 37 checks pass. The symbolic link scenario was skipped because this machine does not allow unprivileged symbolic links |
+| `doctor_test` | 5 of 5 checks pass |
 | 3,000 random command lines (quotes, backslashes, tabs, `^ & \| < > %`, accents, CJK, emoji, empty arguments) and 9 exit codes up to `0xFFFFFFFF`, through the envelope and directly | 0 differences in arguments or exit code |
 | 200 transfers of up to 4 MB of binary data through stdin and stdout | 0 differences |
 | Command line length | 32,766 characters arrive whole, 32,767 exit 9009 with a message |
