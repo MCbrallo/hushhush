@@ -26,9 +26,7 @@ static const char usage[] =
     "usage: hushhush <command> [options]\n"
     "\n"
     "  install          set up the envelopes and configure installed agents\n"
-    "    --shells       route Claude Code's bash and cmd through the envelope\n"
-    "                   (default when the Claude desktop app is installed)\n"
-    "    --no-shells    do not, even if the Claude desktop app is installed\n"
+    "    --shells       also route Claude Code's bash and cmd through the envelope\n"
     "    --console-host make the classic console host the default terminal\n"
     "  uninstall        undo every change and remove Hush Hush's files\n"
     "  status           show what is installed and configured\n"
@@ -74,12 +72,10 @@ static int save_state(const Json *state)
 
 static int install(int argc, wchar_t **argv)
 {
-    int shells = claude_desktop_installed(), console_host = 0;
+    int shells = 0, console_host = 0;
     for (int i = 2; i < argc; i++) {
         if (wcscmp(argv[i], L"--shells") == 0)
             shells = 1;
-        else if (wcscmp(argv[i], L"--no-shells") == 0)
-            shells = 0;
         else if (wcscmp(argv[i], L"--console-host") == 0)
             console_host = 1;
         else {

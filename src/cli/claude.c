@@ -25,15 +25,6 @@ static void backup_path(wchar_t *out, const wchar_t *which)
     hushhush_dir(out, name);
 }
 
-int claude_desktop_installed(void)
-{
-    wchar_t packages[PATH_CAP];
-    GetEnvironmentVariableW(L"LOCALAPPDATA", packages, PATH_CAP);
-    wcscat(packages, L"\\Packages\\Claude_pzs8sxrjxfjjc");
-    DWORD attributes = GetFileAttributesW(packages);
-    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
-}
-
 /* The variables Hush Hush sets, as UTF-8 name and value pairs. */
 typedef struct {
     const char *name;

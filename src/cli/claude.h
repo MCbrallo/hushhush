@@ -10,10 +10,6 @@
 #include "envelopes.h"
 #include "json.h"
 
-/* True when the Claude desktop app is installed. Its Bash tool can still
- * open windows (claude-code#116418), so its shells are wrapped by default. */
-int claude_desktop_installed(void);
-
 /* shells: route Claude Code's bash and cmd through the envelope. */
 int claude_install(Json *state, int shells, const Tool tools[TOOL_COUNT]);
 int claude_uninstall(Json *state);
