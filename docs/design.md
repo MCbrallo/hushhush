@@ -58,6 +58,19 @@ Claude Code reads one `settings.json` in the terminal, in VS Code and in the Cla
 
 Every change is recorded in `%LOCALAPPDATA%\hushhush\state.json`: the settings file, whether it existed, and the previous value of each variable. A copy of the original file and of the file as installed is kept in `backup`. `hushhush uninstall` compares the current file with the installed copy. If nothing changed, it restores the original bytes, or deletes the file if Hush Hush created it. If the user edited the file since, it puts back only the recorded variables and keeps every other change. Installing again first undoes the previous install, so there is only ever one backup.
 
+## Finding where windows come from
+
+`hushhush doctor [seconds]` watches the desktop for 60 seconds by default and then lists every console window that appeared, with the program it belongs to, the processes that started it, how long it was visible and whether it took the focus. Windows Terminal windows belong to `WindowsTerminal.exe`, so doctor names the program from the invisible pseudo console window that the program owns, which appears about 300 ms later. The hooks are `SetWinEventHook` callbacks that exist only while the command runs. A report looks like this.
+
+```
+1 console window appeared in 60 s.
+
+  1 x powershell.exe < codex.exe < ChatGPT.exe
+      Windows Terminal, visible 352 ms on average, took the focus 1 time
+```
+
+The test runs on a private desktop and uses windows with the class names of the console host, Windows Terminal and a pseudo console, so no real window is needed.
+
 ## What Hush Hush cannot reach
 
 Some windows come from processes that do not inherit an agent's environment, so no configuration can route them through the envelope.

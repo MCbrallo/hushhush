@@ -1,11 +1,12 @@
 /*
- * hushhush.exe, the command line tool: install, uninstall and status.
+ * hushhush.exe, the command line tool: install, uninstall, status and doctor.
  * Every change it makes is recorded in %LOCALAPPDATA%\hushhush\state.json so
  * that uninstall can undo exactly that change and nothing else.
  */
 
 #include "claude.h"
 #include "console_host.h"
+#include "doctor.h"
 #include "envelopes.h"
 #include "files.h"
 #include "json.h"
@@ -31,6 +32,8 @@ static const char usage[] =
     "    --console-host make the classic console host the default terminal\n"
     "  uninstall        undo every change and remove Hush Hush's files\n"
     "  status           show what is installed and configured\n"
+    "  doctor [seconds] watch for console windows (60 s by default) and report\n"
+    "                   which program opened each one and what started it\n"
     "  version          print the version\n";
 
 static Json *load_state(void)
@@ -184,6 +187,15 @@ int wmain(int argc, wchar_t **argv)
         return uninstall();
     if (argc == 2 && wcscmp(argv[1], L"status") == 0)
         return status();
+    if ((argc == 2 || argc == 3) && wcscmp(argv[1], L"doctor") == 0) {
+        wchar_t *end = NULL;
+        unsigned long seconds = argc == 3 ? wcstoul(argv[2], &end, 10) : 60;
+        if (argc == 3 && (*end != 0 || seconds == 0 || seconds > 86400)) {
+            fwprintf(stderr, L"doctor takes a number of seconds from 1 to 86400\n");
+            return 2;
+        }
+        return doctor((unsigned)seconds);
+    }
     if (argc == 2 && wcscmp(argv[1], L"version") == 0) {
         wprintf(L"%hs\n", VERSION);
         return 0;
