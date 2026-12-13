@@ -45,9 +45,9 @@ int launch(const wchar_t *command, DWORD flags, const char *input, Result *resul
     startup.hStdOutput = out_write;
     startup.hStdError = err_write;
 
-    wchar_t mutable_command[4096];
-    wcsncpy(mutable_command, command, 4095);
-    mutable_command[4095] = 0;
+    static wchar_t mutable_command[32767];
+    wcsncpy(mutable_command, command, 32766);
+    mutable_command[32766] = 0;
     PROCESS_INFORMATION child;
     BOOL started = CreateProcessW(NULL, mutable_command, NULL, NULL, TRUE, flags, NULL, NULL, &startup, &child);
     CloseHandle(in_read);

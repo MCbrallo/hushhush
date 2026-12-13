@@ -28,6 +28,7 @@
 
 /* probe report <code> [args]  prints console state and arguments, exits <code>
  * probe echo                  copies stdin to stdout, writes "err" to stderr
+ * probe length ...            prints the length of its command line
  * probe sleep                 prints its process id and sleeps for a minute */
 static int probe(int argc, wchar_t **argv)
 {
@@ -58,6 +59,10 @@ static int probe(int argc, wchar_t **argv)
         while ((n = fread(buffer, 1, sizeof buffer, stdin)) > 0)
             fwrite(buffer, 1, n, stdout);
         fputs("err", stderr);
+        return 0;
+    }
+    if (argc >= 3 && wcscmp(argv[2], L"length") == 0) {
+        printf("length=%d\n", lstrlenW(GetCommandLineW()));
         return 0;
     }
     if (argc >= 3 && wcscmp(argv[2], L"sleep") == 0) {
@@ -106,6 +111,21 @@ static void write_targets(const Sandbox *s, const wchar_t *probe_target)
 static void own_pid_marker(char *marker, size_t cap)
 {
     snprintf(marker, cap, " %lu ", GetCurrentProcessId());
+}
+
+/* Starts the probe through the envelope so that the command line the target
+ * receives, with the target's path in front, is `length` characters long. */
+static void launch_rebuilt_length(const Sandbox *s, const wchar_t *target, int length, Result *r)
+{
+    static wchar_t command[32767];
+    const wchar_t *head = L" probe length ";
+    int padding = length - ((int)wcslen(target) + 2) - (int)wcslen(head);
+
+    int n = swprintf(command, 32767, L"\"%ls\"%ls", s->probe_exe, head);
+    for (int i = 0; i < padding; i++)
+        command[n + i] = L'x';
+    command[n + padding] = 0;
+    launch(command, 0, NULL, r, NULL);
 }
 
 /* -------------------------------------------------------- detached role */
@@ -172,8 +192,26 @@ static int detached_checks(const wchar_t *dir)
     swprintf(command, 2048, L"\"%ls\" probe report 0", s.probe_exe);
     launch(command, 0, NULL, &r, NULL);
     check(r.exit_code == 9009 && strstr(r.err, "points back") != NULL, "a target that leads back to the envelope is refused");
-    write_targets(&s, self);
 
+    /* The envelope puts the target's path in front of the arguments, so a
+     * command line that fits for the envelope can be too long for the target.
+     * A target with a longer path than the envelope makes that case reachable. */
+    wchar_t folder[MAX_PATH], target[MAX_PATH];
+    swprintf(folder, MAX_PATH, L"%ls-target-with-a-longer-path", dir);
+    swprintf(target, MAX_PATH, L"%ls\\target.exe", folder);
+    CreateDirectoryW(folder, NULL);
+    CopyFileW(self, target, FALSE);
+    write_targets(&s, target);
+    launch_rebuilt_length(&s, target, 32766, &r);
+    check(r.exit_code == 0 && strcmp(r.out, "length=32766\n") == 0,
+          "a command line of 32766 characters, the Windows limit, arrives whole");
+    launch_rebuilt_length(&s, target, 32767, &r);
+    check(r.exit_code == 9009 && strstr(r.err, "too long") != NULL,
+          "one character more exits 9009 with a message");
+    DeleteFileW(target);
+    RemoveDirectoryW(folder);
+
+    write_targets(&s, self);
     return failure_count();
 }
 

@@ -30,6 +30,7 @@
 #define TARGETS_FILE        L"targets.txt" /* name=path lines, UTF-8 */
 #define TARGETS_MAX_BYTES   16384
 #define AGENT_MAX           32
+#define COMMAND_CAP         32767         /* CreateProcess limit, terminating null included */
 
 static wchar_t wlower(wchar_t c)
 {
@@ -190,7 +191,7 @@ static HANDLE job_that_kills_on_close(void)
 static DWORD run(void)
 {
     static wchar_t self[MAX_PATH], self_dir[MAX_PATH], target[MAX_PATH];
-    static wchar_t command[32768];
+    static wchar_t command[COMMAND_CAP];
 
     DWORD n = GetModuleFileNameW(NULL, self, MAX_PATH);
     if (n == 0 || n >= MAX_PATH) {
@@ -214,8 +215,8 @@ static DWORD run(void)
     }
 
     command[0] = 0;
-    if (!wappend(command, 32768, L"\"") || !wappend(command, 32768, target) || !wappend(command, 32768, L"\"") ||
-        !wappend(command, 32768, arguments_after_program(GetCommandLineW()))) {
+    if (!wappend(command, COMMAND_CAP, L"\"") || !wappend(command, COMMAND_CAP, target) ||
+        !wappend(command, COMMAND_CAP, L"\"") || !wappend(command, COMMAND_CAP, arguments_after_program(GetCommandLineW()))) {
         write_error("command line too long");
         return EXIT_ENVELOPE_ERROR;
     }
