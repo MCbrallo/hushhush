@@ -52,3 +52,25 @@ A scripted Claude Code 2.1.318 session, started without a console, ran Bash, Pow
 | `Start-Process python` | Windows Terminal window, 399 ms, took the foreground |
 | `Invoke-CimMethod Win32_Process Create` | Windows Terminal window, 1138 ms, took the foreground, parent `WmiPrvSE.exe` |
 | `start script.sh` with no `.sh` association | "Open with" dialog |
+
+## Tests of version 0.1.0
+
+Run on the same machine with the build from commit `ccf4f58`. The scripts that drove them live outside the repository.
+
+| Test | Result |
+|---|---|
+| `envelope_test` | 14 of 14 checks pass |
+| `cli_test --console-host` | every scenario passes |
+| 3,000 random command lines (quotes, backslashes, tabs, `^ & \| < > %`, accents, CJK, emoji, empty arguments) and 9 exit codes up to `0xFFFFFFFF`, through the envelope and directly | 0 differences in arguments or exit code |
+| 200 transfers of up to 4 MB of binary data through stdin and stdout | 0 differences |
+| Command line length | 32,766 characters arrive whole, 32,767 exit 9009 with a message |
+| 20,000 launches in a row, half of them echoing up to 300 KB | none took longer than 20 s, none returned a wrong exit code or output |
+| Each installed envelope next to the program it stands for (bash, cmd, Windows PowerShell, PowerShell 7, node, git, python, gh), from a terminal and from a process without a console | same output and exit code for all eight |
+| The same eight programs started 5 times each without flags from a process without a console | 45 windows directly, 0 through the envelopes |
+| Scripted Claude Code session with 234 tool calls and hooks on every call, once without Hush Hush and once after `hushhush install --shells` | 0 console windows in both. 227 results identical, the other 7 differ only in agent and background task ids or in one step shifted by a background task notification. 336 s without, 353 s with |
+| Same session with the PowerShell tool enabled, 60 tool calls | 0 console windows in both. 57 results identical, the other 3 for the same reasons. 198 hidden launches counted, about 3 per tool call |
+| `hushhush uninstall` after each install | settings file back to its original state, `%LOCALAPPDATA%\hushhush` removed, default terminal unchanged |
+
+PowerShell 7 installed from the Microsoft Store does not follow the default terminal setting or the desktop it is started on. Started without flags from a process without a console, it opened a Windows Terminal window on the user's desktop every time, also with the classic console host selected and from a private desktop. Started through the envelope, it opened none.
+
+One launch in an earlier run of the random command line test stayed blocked until it was stopped by hand. That run had no timeout, so the state of the processes was not recorded. It did not happen again in the 26,400 launches that followed, which record any launch that takes longer than 20 seconds.
