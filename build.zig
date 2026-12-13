@@ -19,6 +19,16 @@ pub fn build(b: *std.Build) void {
     hush.entry = .{ .symbol_name = "hush_entry" };
     b.installArtifact(hush);
 
+    const cli = b.createModule(.{ .target = target, .optimize = .ReleaseSmall, .link_libc = true, .strip = true });
+    cli.addCSourceFiles(.{
+        .files = &.{ "src/cli/main.c", "src/cli/claude.c", "src/cli/console_host.c", "src/cli/envelopes.c", "src/cli/files.c", "src/cli/json.c" },
+        .flags = c_flags,
+    });
+    cli.linkSystemLibrary("advapi32", .{});
+    const hushhush = b.addExecutable(.{ .name = "hushhush", .root_module = cli });
+    hushhush.mingw_unicode_entry_point = true;
+    b.installArtifact(hushhush);
+
     // `zig build tests` builds the test program; run it on Windows as
     // `envelope_test.exe zig-out\bin\hush.exe`.
     const tests = b.createModule(.{ .target = target, .optimize = .ReleaseSafe, .link_libc = true });

@@ -46,7 +46,17 @@ Loading the C runtime triples start-up time, so the envelope is written against 
 
 ### Counting
 
-Each hidden launch appends one byte to `%LOCALAPPDATA%\hushhush\counts\YYYY-MM-DD.<agent>`. The file size is the count. Appending is atomic, so there is no lock and no read, and the cost is below measurement noise. The agent name comes from the `HUSHHUSH_AGENT` variable that `hushhush install` sets in each agent's configuration. Only dates and agent names are stored, never commands, arguments or paths. Attached launches are not counted because no window would have appeared.
+Each hidden launch appends one byte to `%LOCALAPPDATA%\hushhush\counts\YYYY-MM-DD.<agent>`. The file size is the count. Appending is atomic, so there is no lock and no read, and the cost is below measurement noise. The agent name comes from the `HUSHHUSH_AGENT` variable that `hushhush install` sets in each agent's configuration. Only dates and agent names are stored, never commands, arguments or paths. Attached launches are not counted because no window would have appeared. A hidden launch is counted even when the caller would have hidden it anyway, because the envelope cannot see the flags its caller passed, so `hushhush status` reports hidden launches rather than prevented windows.
+
+## The command line tool
+
+`hushhush install` creates the envelope folder for every known console program found on the machine (Git Bash, cmd, Windows PowerShell, PowerShell 7, Node, Git, Python, GitHub CLI) and then configures the agents.
+
+Claude Code reads one `settings.json` in the terminal, in VS Code and in the Claude desktop app, and applies its `env` block to every process it starts. Hush Hush always adds `HUSHHUSH_AGENT`. With `--shells` it also sets `CLAUDE_CODE_GIT_BASH_PATH` and `COMSPEC` to the envelopes, so Claude Code's bash and cmd launches go through them. Claude Code 2.1.318 already hides those launches itself, and wrapping them adds 20 to 35 ms each, so `--shells` is only the default when the Claude desktop app is installed, whose Bash tool still opens windows (claude-code#116418).
+
+`--console-host` switches the default terminal to the classic console host, for windows that still appear from sources Hush Hush cannot reach.
+
+Every change is recorded in `%LOCALAPPDATA%\hushhush\state.json`: the settings file, whether it existed, and the previous value of each variable. A copy of the original file and of the file as installed is kept in `backup`. `hushhush uninstall` compares the current file with the installed copy. If nothing changed, it restores the original bytes, or deletes the file if Hush Hush created it. If the user edited the file since, it puts back only the recorded variables and keeps every other change. Installing again first undoes the previous install, so there is only ever one backup.
 
 ## What Hush Hush cannot reach
 
