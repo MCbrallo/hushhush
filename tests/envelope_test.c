@@ -128,6 +128,37 @@ static void launch_rebuilt_length(const Sandbox *s, const wchar_t *target, int l
     launch(command, 0, NULL, r, NULL);
 }
 
+/* Runs in the runner while it sends Ctrl+C to its own console, so that only
+ * the probe reacts. It stays installed for the rest of the run. */
+static BOOL WINAPI runner_ignores_ctrl_c(DWORD signal)
+{
+    (void)signal;
+    return TRUE;
+}
+
+/* A program started through the envelope from a terminal must still stop on
+ * Ctrl+C, as it would if started directly. */
+static int ctrl_c_reaches_program(const Sandbox *s)
+{
+    wchar_t command[2048];
+    Result r;
+    PROCESS_INFORMATION envelope;
+    DWORD code = 0;
+
+    swprintf(command, 2048, L"\"%ls\" probe sleep", s->probe_exe);
+    if (!launch(command, 0, NULL, &r, &envelope))
+        return 0;
+    SetConsoleCtrlHandler(runner_ignores_ctrl_c, TRUE);
+    GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0);
+    int ended = WaitForSingleObject(envelope.hProcess, 5000) == WAIT_OBJECT_0;
+    if (!ended)
+        TerminateProcess(envelope.hProcess, 1);
+    GetExitCodeProcess(envelope.hProcess, &code);
+    CloseHandle(envelope.hProcess);
+    CloseHandle(envelope.hThread);
+    return ended && code == (DWORD)STATUS_CONTROL_C_EXIT;
+}
+
 /* -------------------------------------------------------- detached role */
 
 static int detached_checks(const wchar_t *dir)
@@ -246,6 +277,7 @@ static int run(const wchar_t *hush)
     launch(command, 0, NULL, &r, NULL);
     check(strstr(r.out, own) != NULL, "attached mode shares the caller's console");
     check(file_size(s.count_file) == -1, "an attached launch is not counted");
+    check(ctrl_c_reaches_program(&s), "Ctrl+C in the terminal stops the program");
 
     /* Hidden mode, checked by a copy of this program that has no console. */
     swprintf(command, 2048, L"\"%ls\" detached \"%ls\"", self, dir);

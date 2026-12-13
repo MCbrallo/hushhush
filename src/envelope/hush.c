@@ -17,7 +17,7 @@
  *
  * Standard handles are handed over unchanged, the program runs in a job that
  * is closed if the envelope is terminated, and the envelope exits with the
- * program's exit code. Hidden launches are counted for `hushhush stats`.
+ * program's exit code. Hidden launches are counted for `hushhush status`.
  *
  * The file is built without the C runtime. That makes the process start in
  * about 12 ms instead of 40 ms on a typical machine (see docs/design.md).
@@ -171,6 +171,15 @@ static void count_hidden_launch(void)
     CloseHandle(file);
 }
 
+/* Ctrl+C and Ctrl+Break reach every process on the console, the program
+ * included. The envelope lets the program decide and ends when it ends.
+ * A handler is used instead of SetConsoleCtrlHandler(NULL, TRUE) because
+ * that flag would be inherited and the program would ignore Ctrl+C too. */
+static BOOL WINAPI leave_ctrl_c_to_program(DWORD signal)
+{
+    return signal == CTRL_C_EVENT || signal == CTRL_BREAK_EVENT;
+}
+
 static HANDLE job_that_kills_on_close(void)
 {
     HANDLE job = CreateJobObjectW(NULL, NULL);
@@ -206,7 +215,7 @@ static DWORD run(void)
     self_dir[slash] = 0;
 
     if (!find_target(self_dir, self + slash, target, MAX_PATH)) {
-        write_error("no target for this name in targets.txt; run `hushhush install` again");
+        write_error("no target for this name in targets.txt. Run `hushhush install` again.");
         return EXIT_ENVELOPE_ERROR;
     }
     if (is_inside(self_dir, target)) {
@@ -232,11 +241,8 @@ static DWORD run(void)
     }
 
     BOOL attached = AttachConsole(ATTACH_PARENT_PROCESS);
-    if (attached) {
-        /* Ctrl+C now reaches the envelope too. Ignore it and let the program
-         * decide; the envelope ends when the program ends. */
-        SetConsoleCtrlHandler(NULL, TRUE);
-    }
+    if (attached)
+        SetConsoleCtrlHandler(leave_ctrl_c_to_program, TRUE);
     DWORD flags = CREATE_SUSPENDED | (attached ? 0 : CREATE_NO_WINDOW);
 
     PROCESS_INFORMATION child;
@@ -245,7 +251,7 @@ static DWORD run(void)
         return EXIT_ENVELOPE_ERROR;
     }
 
-    /* Without a job the program still runs; it just would not be stopped
+    /* Without a job the program still runs. It just would not be stopped
      * together with a terminated envelope. */
     HANDLE job = job_that_kills_on_close();
     if (job != NULL)
