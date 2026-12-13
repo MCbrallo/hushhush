@@ -100,17 +100,34 @@ void find_tools(Tool tools[TOOL_COUNT])
     }
 }
 
-/* Replaces an existing link. A link that is running cannot be deleted, but it
- * can be renamed out of the way; uninstall removes the renamed file later. */
-static int place_link(const wchar_t *link, const wchar_t *source)
+/* Puts a hard link to source, or a copy, at path. A file that is running
+ * cannot be deleted, but it can be renamed out of the way. The next install
+ * or uninstall removes it. */
+static int place_file(const wchar_t *path, const wchar_t *source, int copy)
 {
-    if (file_exists(link) && !DeleteFileW(link)) {
+    if (file_exists(path) && !DeleteFileW(path)) {
         wchar_t aside[PATH_CAP];
-        swprintf(aside, PATH_CAP, L"%ls.%lu.old", link, GetTickCount());
-        if (!MoveFileExW(link, aside, 0))
+        swprintf(aside, PATH_CAP, L"%ls.%lu.old", path, GetTickCount());
+        if (!MoveFileExW(path, aside, 0))
             return 0;
     }
-    return CreateHardLinkW(link, source, NULL) || CopyFileW(source, link, FALSE);
+    return (!copy && CreateHardLinkW(path, source, NULL)) || CopyFileW(source, path, FALSE);
+}
+
+/* Files renamed aside by an earlier install while they were running. */
+static void remove_files_set_aside(const wchar_t *bin)
+{
+    wchar_t pattern[PATH_CAP], path[PATH_CAP];
+    WIN32_FIND_DATAW found;
+    swprintf(pattern, PATH_CAP, L"%ls\\*.old", bin);
+    HANDLE search = FindFirstFileW(pattern, &found);
+    if (search == INVALID_HANDLE_VALUE)
+        return;
+    do {
+        swprintf(path, PATH_CAP, L"%ls\\%ls", bin, found.cFileName);
+        DeleteFileW(path);
+    } while (FindNextFileW(search, &found));
+    FindClose(search);
 }
 
 int install_envelopes(const Tool tools[TOOL_COUNT])
@@ -130,10 +147,13 @@ int install_envelopes(const Tool tools[TOOL_COUNT])
         return 0;
     }
 
-    /* The links point at a copy inside the folder, so they keep working if
-     * the downloaded files are moved, and links stay on one volume. */
+    remove_files_set_aside(bin);
+
+    /* The links point at a copy inside the folder, so they keep working when
+     * the downloaded files are moved, deleted or updated, and all links stay
+     * on one volume. */
     swprintf(local_copy, PATH_CAP, L"%ls\\hush.exe", bin);
-    if (_wcsicmp(source, local_copy) != 0 && !place_link(local_copy, source)) {
+    if (_wcsicmp(source, local_copy) != 0 && !place_file(local_copy, source, 1)) {
         fwprintf(stderr, L"cannot copy hush.exe into %ls\n", bin);
         return 0;
     }
@@ -149,7 +169,7 @@ int install_envelopes(const Tool tools[TOOL_COUNT])
             DeleteFileW(link);
             continue;
         }
-        if (!place_link(link, local_copy)) {
+        if (!place_file(link, local_copy, 0)) {
             fwprintf(stderr, L"cannot create %ls\n", link);
             free(text);
             return 0;
